@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>Go2 複雜地形影片</title>
+<link rel="icon" href="data:,">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1e1e1e;--deep:#141414;--ink:#fff;--soft:#ded9e8;--key:#bc9aff;--line:#4a4a4a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(16px,calc((100vw - 1240px)/2))}
+h1,h2,h3,p{margin:0}a{color:inherit}
+:focus-visible{outline:3px solid var(--key);outline-offset:3px}
+button,select{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover,button[aria-pressed=true],select:hover{border-color:var(--key);color:var(--key)}
+header{background:var(--deep)}
+h1{text-wrap:balance;font-size:clamp(26px,4vw,40px);line-height:1.2}
+header p{color:var(--soft);margin:6px 0 20px}
+.set{display:flex;flex-wrap:wrap;gap:10px}
+.set button{font-weight:700}
+.set+.set{margin-top:10px}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.25}
+.sub{color:var(--key);font-weight:700}
+.sum{color:var(--soft);margin-top:10px}.sum strong{color:var(--ink);font-size:20px}
+.wrap{overflow-x:auto;margin-top:16px;position:relative}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:0;text-align:center;white-space:nowrap;border-bottom:1px solid var(--line)}
+thead th{color:var(--soft);font-weight:400;padding:6px 8px}
+tbody th{text-align:left;font-weight:700;padding:6px 14px 6px 0}
+td.who{text-align:left;color:var(--soft);padding-right:14px}
+tr.a td,tr.a th.w{border-bottom-color:transparent}
+td button{border:0;background:none;min-height:36px;width:100%;padding:0 8px;border-radius:0}
+td.hi button{color:var(--key);font-weight:700}
+.note{color:var(--soft);font-size:14px;margin-top:8px}
+.bar{position:sticky;top:0;z-index:2;background:var(--deep);border-block:1px solid var(--line);padding-block:12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.bar label{display:flex;gap:8px;align-items:center;color:var(--soft)}
+.bar output{color:var(--soft)}
+#list h3{font-size:20px;margin:30px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+#list h3:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
+.grid a{text-decoration:none;display:block}
+.grid img{display:block;width:100%;height:auto;border:2px solid transparent;background:#000}
+.grid a:hover img{border-color:var(--key)}
+.grid b{margin-right:10px}.grid small{font-size:14px;color:var(--soft)}.grid .d{color:var(--key)}
+.none{color:var(--soft)}
+#notes{background:var(--deep)}#notes ul{margin:12px 0 0;padding-left:1.2em;max-width:68ch;color:var(--soft)}#notes li{margin:6px 0}
+dialog{width:min(1320px,100vw - 24px);max-width:none;max-height:calc(100dvh - 24px);overflow:auto;border:1px solid var(--line);background:var(--deep);color:var(--ink);padding:clamp(12px,2vw,22px)}
+dialog::backdrop{background:rgba(0,0,0,.8)}
+video{display:block;width:100%;aspect-ratio:1284/360;background:#000}
+.now{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:baseline;margin-top:12px}
+.now b{font-size:20px}.now span{color:var(--soft)}.now .bad{color:var(--key)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.ctl #x{margin-left:auto}
+@media (max-width:700px){.bar{position:static}}
+</style></head><body>
+<header class="band">
+<h1>四足機器人 Go2 複雜地形影片</h1>
+<p>左右兩邊是同一隻狗、同一個起點，右邊都是官方權重。點縮圖就播放。</p>
+<div class="set" id="sets" role="group" aria-label="哪一組權重"></div>
+<div class="set" id="courses" role="group" aria-label="地形種類"></div>
+</header>
+<section class="band" id="rate"><h2 id="ttl"></h2><p class="sub" id="sub"></p><p class="sum" id="sum"></p><div id="tab"></div></section>
+<div class="band bar" id="bar">
+<label>地形 <select id="fg"></select></label><label>等級 <select id="fl"></select></label>
+<div class="set" id="fk" role="group" aria-label="篩選結果"><button type="button" data-k="all">全部</button><button type="button" data-k="fail">有一邊失敗</button><button type="button" data-k="diff">兩邊結果不同</button></div>
+<output id="cnt"></output></div>
+<main class="band" id="list"></main>
+<section class="band" id="notes"><h2>怎麼看這些影片</h2><ul>
+<li>影片下面的號碼是狗的編號，同一個號碼就是同一格地形。</li>
+<li>畫面停住，代表那隻狗已經被判失敗，另一邊還在走。</li>
+<li>失敗的判定：被重置，或軀幹、頭、髖撞到東西，或身體傾斜超過 60 度；過線後還要站穩 1 秒才算成功。</li>
+<li>一般地形的等級是第 0 到 18 級，跑酷是第 0 到 9 級，數字越大越難。</li>
+<li>重現版和 R2 這兩組：較簡單的等級各放第一隻狗，較難的等級（一般地形第 12、15、18 級，跑酷第 8、9 級）放全部的狗。Isaac Lab 這組只錄了幾個等級，每級一隻。</li>
+<li>單隻影片僅供示意，好壞請看整體成功率。每組權重只訓練過一次（一個亂數種子）。</li></ul></section>
+<dialog id="dlg" aria-labelledby="n"><video id="v" controls muted playsinline></video>
+<div class="now"><b id="n"></b><span id="l"></span><span id="r"></span></div>
+<div class="ctl"><button id="prev" type="button">上一支</button><button id="next" type="button">下一支</button><button id="again" type="button">重播</button><button id="slow" type="button" aria-pressed="false">0.5 倍速</button><button id="x" type="button">關閉</button></div></dialog>
+<script>{
+// 每支影片：[組別, 0一般|1跑酷, 地形, 等級, 狗的編號, 左邊失敗原因或空字串, 右邊失敗原因或空字串]
+const D=[
+["re",0,"up_slope",0,0,"",""],
+["re",0,"up_slope",3,40,"",""],
+["re",0,"up_slope",6,80,"髖撞到",""],
+["re",0,"up_slope",9,120,"",""],
+["re",0,"up_slope",12,160,"",""],
+["re",0,"up_slope",12,161,"",""],
+["re",0,"up_slope",12,162,"",""],
+["re",0,"up_slope",12,163,"",""],
+["re",0,"up_slope",15,200,"",""],
+["re",0,"up_slope",15,201,"",""],
+["re",0,"up_slope",15,202,"",""],
+["re",0,"up_slope",15,203,"",""],
+["re",0,"up_slope",18,240,"",""],
+["re",0,"up_slope",18,241,"",""],
+["re",0,"up_slope",18,242,"",""],
+["re",0,"up_slope",18,243,"",""],
+["re",0,"down_slope",0,4,"髖撞到",""],
+["re",0,"down_slope",3,44,"",""],
+["re",0,"down_slope",6,84,"",""],
+["re",0,"down_slope",9,124,"頭撞到",""],
+["re",0,"down_slope",12,164,"",""],
+["re",0,"down_slope",12,165,"",""],
+["re",0,"down_slope",12,166,"",""],
+["re",0,"down_slope",12,167,"",""],
+["re",0,"down_slope",15,204,"",""],
+["re",0,"down_slope",15,205,"",""],
+["re",0,"down_slope",15,206,"",""],
+["re",0,"down_slope",15,207,"",""],
+["re",0,"down_slope",18,244,"",""],
+["re",0,"down_slope",18,245,"",""],
+["re",0,"down_slope",18,246,"",""],
+["re",0,"down_slope",18,247,"",""],
+["re",0,"rough_down",0,8,"",""],
+["re",0,"rough_down",3,48,"",""],
+["re",0,"rough_down",6,88,"",""],
+["re",0,"rough_down",9,128,"",""],
+["re",0,"rough_down",12,168,"頭撞到","頭撞到"],
+["re",0,"rough_down",12,169,"",""],
+["re",0,"rough_down",12,170,"",""],
+["re",0,"rough_down",12,171,"",""],
+["re",0,"rough_down",12,172,"",""],
+["re",0,"rough_down",12,173,"",""],
+["re",0,"rough_down",12,174,"",""],
+["re",0,"rough_down",12,175,"","頭撞到"],
+["re",0,"rough_down",15,208,"",""],
+["re",0,"rough_down",15,209,"",""],
+["re",0,"rough_down",15,210,"",""],
+["re",0,"rough_down",15,211,"頭撞到","頭撞到"],
+["re",0,"rough_down",15,212,"",""],
+["re",0,"rough_down",15,213,"",""],
+["re",0,"rough_down",15,214,"",""],
+["re",0,"rough_down",15,215,"",""],
+["re",0,"rough_down",18,248,"",""],
+["re",0,"rough_down",18,249,"",""],
+["re",0,"rough_down",18,250,"",""],
+["re",0,"rough_down",18,251,"",""],
+["re",0,"rough_down",18,252,"",""],
+["re",0,"rough_down",18,253,"",""],
+["re",0,"rough_down",18,254,"",""],
+["re",0,"rough_down",18,255,"",""],
+["re",0,"up_stairs",0,16,"",""],
+["re",0,"up_stairs",3,56,"",""],
+["re",0,"up_stairs",6,96,"頭撞到","頭撞到"],
+["re",0,"up_stairs",9,136,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,176,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,177,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,178,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,179,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,180,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,181,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,182,"頭撞到","頭撞到"],
+["re",0,"up_stairs",12,183,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,216,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,217,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,218,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,219,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,220,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,221,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,222,"頭撞到","頭撞到"],
+["re",0,"up_stairs",15,223,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,256,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,257,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,258,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,259,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,260,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,261,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,262,"頭撞到","頭撞到"],
+["re",0,"up_stairs",18,263,"頭撞到","頭撞到"],
+["re",0,"down_stairs",0,24,"",""],
+["re",0,"down_stairs",3,64,"頭撞到","頭撞到"],
+["re",0,"down_stairs",6,104,"頭撞到","頭撞到"],
+["re",0,"down_stairs",9,144,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,184,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,185,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,186,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,187,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,188,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,189,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,190,"頭撞到","頭撞到"],
+["re",0,"down_stairs",12,191,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,224,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,225,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,226,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,227,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,228,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,229,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,230,"頭撞到","頭撞到"],
+["re",0,"down_stairs",15,231,"頭撞到","頭撞到"],
+["re",0,"down_stairs",18,264,"頭撞到","頭撞到"],
+["re",0,"down_stairs",18,265,"傾斜太多","頭撞到"],
+["re",0,"down_stairs",18,266,"頭撞到","頭撞到"],
+["re",0,"down_stairs",18,267,"被重置","頭撞到"],
+["re",0,"down_stairs",18,268,"頭撞到","頭撞到"],
+["re",0,"down_stairs",18,269,"頭撞到","被重置"],
+["re",0,"down_stairs",18,270,"頭撞到","頭撞到"],
+["re",0,"down_stairs",18,271,"頭撞到","頭撞到"],
+["re",0,"obstacles",0,32,"",""],
+["re",0,"obstacles",3,72,"","被重置"],
+["re",0,"obstacles",6,112,"",""],
+["re",0,"obstacles",9,152,"",""],
+["re",0,"obstacles",12,192,"頭撞到","頭撞到"],
+["re",0,"obstacles",12,193,"","頭撞到"],
+["re",0,"obstacles",12,194,"",""],
+["re",0,"obstacles",12,195,"",""],
+["re",0,"obstacles",12,196,"被重置","頭撞到"],
+["re",0,"obstacles",12,197,"超時",""],
+["re",0,"obstacles",12,198,"頭撞到",""],
+["re",0,"obstacles",12,199,"","髖撞到"],
+["re",0,"obstacles",15,232,"",""],
+["re",0,"obstacles",15,233,"","頭撞到"],
+["re",0,"obstacles",15,234,"",""],
+["re",0,"obstacles",15,235,"",""],
+["re",0,"obstacles",15,236,"頭撞到","頭撞到"],
+["re",0,"obstacles",15,237,"頭撞到",""],
+["re",0,"obstacles",15,238,"頭撞到","髖撞到"],
+["re",0,"obstacles",15,239,"頭撞到","被重置"],
+["re",0,"obstacles",18,272,"",""],
+["re",0,"obstacles",18,273,"被重置",""],
+["re",0,"obstacles",18,274,"",""],
+["re",0,"obstacles",18,275,"","頭撞到"],
+["re",0,"obstacles",18,276,"","髖撞到"],
+["re",0,"obstacles",18,277,"","髖撞到"],
+["re",0,"obstacles",18,278,"",""],
+["re",0,"obstacles",18,279,"",""],
+["re",1,"gap",0,0,"",""],
+["re",1,"gap",1,60,"",""],
+["re",1,"gap",2,120,"",""],
+["re",1,"gap",3,180,"",""],
+["re",1,"gap",4,240,"",""],
+["re",1,"gap",5,300,"",""],
+["re",1,"gap",6,360,"",""],
+["re",1,"gap",7,420,"",""],
+["re",1,"gap",8,480,"",""],
+["re",1,"gap",8,481,"",""],
+["re",1,"gap",8,482,"",""],
+["re",1,"gap",8,483,"髖撞到",""],
+["re",1,"gap",8,484,"",""],
+["re",1,"gap",8,485,"",""],
+["re",1,"gap",9,540,"",""],
+["re",1,"gap",9,541,"",""],
+["re",1,"gap",9,542,"",""],
+["re",1,"gap",9,543,"",""],
+["re",1,"gap",9,544,"",""],
+["re",1,"gap",9,545,"",""],
+["re",1,"air_beams",0,30,"",""],
+["re",1,"air_beams",1,90,"",""],
+["re",1,"air_beams",2,150,"",""],
+["re",1,"air_beams",3,210,"",""],
+["re",1,"air_beams",4,270,"頭撞到","頭撞到"],
+["re",1,"air_beams",5,330,"",""],
+["re",1,"air_beams",6,390,"頭撞到","頭撞到"],
+["re",1,"air_beams",7,450,"","頭撞到"],
+["re",1,"air_beams",8,510,"","頭撞到"],
+["re",1,"air_beams",8,511,"","頭撞到"],
+["re",1,"air_beams",8,512,"","頭撞到"],
+["re",1,"air_beams",8,513,"","頭撞到"],
+["re",1,"air_beams",8,514,"",""],
+["re",1,"air_beams",8,515,"","頭撞到"],
+["re",1,"air_beams",9,570,"","頭撞到"],
+["re",1,"air_beams",9,571,"頭撞到","頭撞到"],
+["re",1,"air_beams",9,572,"","頭撞到"],
+["re",1,"air_beams",9,573,"","頭撞到"],
+["re",1,"air_beams",9,574,"",""],
+["re",1,"air_beams",9,575,"",""],
+["re",1,"hurdle",0,42,"",""],
+["re",1,"hurdle",1,102,"",""],
+["re",1,"hurdle",2,162,"",""],
+["re",1,"hurdle",3,222,"",""],
+["re",1,"hurdle",4,282,"",""],
+["re",1,"hurdle",5,342,"",""],
+["re",1,"hurdle",6,402,"",""],
+["re",1,"hurdle",7,462,"",""],
+["re",1,"hurdle",8,522,"",""],
+["re",1,"hurdle",8,523,"","頭撞到"],
+["re",1,"hurdle",8,524,"","頭撞到"],
+["re",1,"hurdle",8,525,"",""],
+["re",1,"hurdle",8,526,"",""],
+["re",1,"hurdle",8,527,"",""],
+["re",1,"hurdle",9,582,"",""],
+["re",1,"hurdle",9,583,"",""],
+["re",1,"hurdle",9,584,"",""],
+["re",1,"hurdle",9,585,"",""],
+["re",1,"hurdle",9,586,"",""],
+["re",1,"hurdle",9,587,"",""],
+["re",1,"corridor",0,54,"",""],
+["re",1,"corridor",1,114,"",""],
+["re",1,"corridor",2,174,"","髖撞到"],
+["re",1,"corridor",3,234,"",""],
+["re",1,"corridor",4,294,"",""],
+["re",1,"corridor",5,354,"",""],
+["re",1,"corridor",6,414,"髖撞到",""],
+["re",1,"corridor",7,474,"髖撞到","髖撞到"],
+["re",1,"corridor",8,534,"髖撞到","髖撞到"],
+["re",1,"corridor",8,535,"髖撞到","髖撞到"],
+["re",1,"corridor",8,536,"髖撞到","髖撞到"],
+["re",1,"corridor",8,537,"髖撞到","髖撞到"],
+["re",1,"corridor",8,538,"髖撞到","髖撞到"],
+["re",1,"corridor",8,539,"髖撞到","髖撞到"],
+["re",1,"corridor",9,594,"髖撞到","髖撞到"],
+["re",1,"corridor",9,595,"髖撞到","髖撞到"],
+["re",1,"corridor",9,596,"髖撞到","髖撞到"],
+["re",1,"corridor",9,597,"髖撞到","髖撞到"],
+["re",1,"corridor",9,598,"髖撞到","髖撞到"],
+["re",1,"corridor",9,599,"髖撞到","髖撞到"],
+["re",1,"ramp",0,48,"",""],
+["re",1,"ramp",1,108,"",""],
+["re",1,"ramp",2,168,"",""],
+["re",1,"ramp",3,228,"",""],
+["re",1,"ramp",4,288,"",""],
+["re",1,"ramp",5,348,"",""],
+["re",1,"ramp",6,408,"",""],
+["re",1,"ramp",7,468,"",""],
+["re",1,"ramp",8,528,"髖撞到",""],
+["re",1,"ramp",8,529,"",""],
+["re",1,"ramp",8,530,"髖撞到",""],
+["re",1,"ramp",8,531,"",""],
+["re",1,"ramp",8,532,"",""],
+["re",1,"ramp",8,533,"","頭撞到"],
+["re",1,"ramp",9,588,"","頭撞到"],
+["re",1,"ramp",9,589,"頭撞到","頭撞到"],
+["re",1,"ramp",9,590,"","頭撞到"],
+["re",1,"ramp",9,591,"",""],
+["re",1,"ramp",9,592,"","頭撞到"],
+["re",1,"ramp",9,593,"","頭撞到"],
+["re",1,"low_ceiling",0,36,"",""],
+["re",1,"low_ceiling",1,96,"",""],
+["re",1,"low_ceiling",2,156,"髖撞到",""],
+["re",1,"low_ceiling",3,216,"",""],
+["re",1,"low_ceiling",4,276,"",""],
+["re",1,"low_ceiling",5,336,"",""],
+["re",1,"low_ceiling",6,396,"",""],
+["re",1,"low_ceiling",7,456,"","頭撞到"],
+["re",1,"low_ceiling",8,516,"髖撞到",""],
+["re",1,"low_ceiling",8,517,"",""],
+["re",1,"low_ceiling",8,518,"髖撞到",""],
+["re",1,"low_ceiling",8,519,"",""],
+["re",1,"low_ceiling",8,520,"",""],
+["re",1,"low_ceiling",8,521,"",""],
+["re",1,"low_ceiling",9,576,"","頭撞到"],
+["re",1,"low_ceiling",9,577,"",""],
+["re",1,"low_ceiling",9,578,"","頭撞到"],
+["re",1,"low_ceiling",9,579,"",""],
+["re",1,"low_ceiling",9,580,"頭撞到","頭撞到"],
+["re",1,"low_ceiling",9,581,"",""],
+["re",1,"grid_stones",0,6,"被重置",""],
+["re",1,"grid_stones",1,66,"被重置",""],
+["re",1,"grid_stones",2,126,"",""],
+["re",1,"grid_stones",3,186,"",""],
+["re",1,"grid_stones",4,246,"","頭撞到"],
+["re",1,"grid_stones",5,306,"被重置",""],
+["re",1,"grid_stones",6,366,"","被重置"],
+["re",1,"grid_stones",7,426,"",""],
+["re",1,"grid_stones",8,486,"",""],
+["re",1,"grid_stones",8,487,"",""],
+["re",1,"grid_stones",8,488,"",""],
+["re",1,"grid_stones",8,489,"","髖撞到"],
+["re",1,"grid_stones",8,490,"",""],
+["re",1,"grid_stones",8,491,"頭撞到",""],
+["re",1,"grid_stones",9,546,"髖撞到","被重置"],
+["re",1,"grid_stones",9,547,"超時","頭撞到"],
+["re",1,"grid_stones",9,548,"超時","頭撞到"],
+["re",1,"grid_stones",9,549,"頭撞到","頭撞到"],
+["re",1,"grid_stones",9,550,"髖撞到","被重置"],
+["re",1,"grid_stones",9,551,"超時","頭撞到"],
+["re",1,"stones_2row",0,12,"",""],
+["re",1,"stones_2row",1,72,"",""],
+["re",1,"stones_2row",2,132,"",""],
+["re",1,"stones_2row",3,192,"",""],
+["re",1,"stones_2row",4,252,"",""],
+["re",1,"stones_2row",5,312,"",""],
+["re",1,"stones_2row",6,372,"",""],
+["re",1,"stones_2row",7,432,"",""],
+["re",1,"stones_2row",8,492,"",""],
+["re",1,"stones_2row",8,493,"","被重置"],
+["re",1,"stones_2row",8,494,"",""],
+["re",1,"stones_2row",8,495,"",""],
+["re",1,"stones_2row",8,496,"",""],
+["re",1,"stones_2row",8,497,"",""],
+["re",1,"stones_2row",9,552,"",""],
+["re",1,"stones_2row",9,553,"被重置","頭撞到"],
+["re",1,"stones_2row",9,554,"","被重置"],
+["re",1,"stones_2row",9,555,"",""],
+["re",1,"stones_2row",9,556,"",""],
+["re",1,"stones_2row",9,557,"","頭撞到"],
+["re",1,"stones_1row",0,18,"",""],
+["re",1,"stones_1row",1,78,"",""],
+["re",1,"stones_1row",2,138,"",""],
+["re",1,"stones_1row",3,198,"",""],
+["re",1,"stones_1row",4,258,"",""],
+["re",1,"stones_1row",5,318,"",""],
+["re",1,"stones_1row",6,378,"",""],
+["re",1,"stones_1row",7,438,"",""],
+["re",1,"stones_1row",8,498,"",""],
+["re",1,"stones_1row",8,499,"",""],
+["re",1,"stones_1row",8,500,"",""],
+["re",1,"stones_1row",8,501,"",""],
+["re",1,"stones_1row",8,502,"",""],
+["re",1,"stones_1row",8,503,"",""],
+["re",1,"stones_1row",9,558,"",""],
+["re",1,"stones_1row",9,559,"",""],
+["re",1,"stones_1row",9,560,"","頭撞到"],
+["re",1,"stones_1row",9,561,"",""],
+["re",1,"stones_1row",9,562,"",""],
+["re",1,"stones_1row",9,563,"",""],
+["re",1,"bridge",0,24,"",""],
+["re",1,"bridge",1,84,"",""],
+["re",1,"bridge",2,144,"",""],
+["re",1,"bridge",3,204,"",""],
+["re",1,"bridge",4,264,"",""],
+["re",1,"bridge",5,324,"",""],
+["re",1,"bridge",6,384,"",""],
+["re",1,"bridge",7,444,"",""],
+["re",1,"bridge",8,504,"",""],
+["re",1,"bridge",8,505,"",""],
+["re",1,"bridge",8,506,"",""],
+["re",1,"bridge",8,507,"",""],
+["re",1,"bridge",8,508,"",""],
+["re",1,"bridge",8,509,"",""],
+["re",1,"bridge",9,564,"",""],
+["re",1,"bridge",9,565,"被重置",""],
+["re",1,"bridge",9,566,"",""],
+["re",1,"bridge",9,567,"",""],
+["re",1,"bridge",9,568,"",""],
+["re",1,"bridge",9,569,"",""],
+["ft",1,"air_beams",0,30,"",""],
+["ft",1,"air_beams",1,90,"",""]];
+// 錄影那次每一級的成功隻數：T[組別+種類][地形][等級]=[左邊成功, 右邊成功, 總共]
+const T={"re0":{"up_slope":{"0":[4,4,4],"3":[4,4,4],"6":[2,4,4],"9":[4,4,4],"12":[4,4,4],"15":[4,4,4],"18":[4,4,4]},"down_slope":{"0":[3,4,4],"3":[4,4,4],"6":[4,4,4],"9":[3,4,4],"12":[4,4,4],"15":[4,4,4],"18":[4,4,4]},"rough_down":{"0":[6,8,8],"3":[8,7,8],"6":[8,8,8],"9":[8,7,8],"12":[7,6,8],"15":[7,7,8],"18":[8,8,8]},"up_stairs":{"0":[5,8,8],"3":[8,8,8],"6":[0,0,8],"9":[0,0,8],"12":[0,0,8],"15":[0,0,8],"18":[0,0,8]},"down_stairs":{"0":[8,8,8],"3":[3,1,8],"6":[0,1,8],"9":[1,0,8],"12":[0,0,8],"15":[0,0,8],"18":[0,0,8]},"obstacles":{"0":[8,8,8],"3":[7,7,8],"6":[7,7,8],"9":[8,7,8],"12":[4,4,8],"15":[4,4,8],"18":[7,5,8]}},"re1":{"gap":{"0":[6,6,6],"1":[6,6,6],"2":[5,6,6],"3":[6,6,6],"4":[6,4,6],"5":[6,5,6],"6":[6,6,6],"7":[6,6,6],"8":[5,6,6],"9":[6,6,6]},"grid_stones":{"0":[3,3,6],"1":[5,6,6],"2":[6,4,6],"3":[6,5,6],"4":[6,2,6],"5":[4,5,6],"6":[6,5,6],"7":[6,6,6],"8":[5,5,6],"9":[0,0,6]},"stones_2row":{"0":[6,5,6],"1":[6,5,6],"2":[6,4,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[6,5,6],"9":[5,3,6]},"stones_1row":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[6,6,6],"9":[6,5,6]},"bridge":{"0":[5,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[6,6,6],"9":[5,6,6]},"air_beams":{"0":[6,5,6],"1":[6,6,6],"2":[5,4,6],"3":[5,4,6],"4":[2,0,6],"5":[6,4,6],"6":[2,1,6],"7":[5,1,6],"8":[6,1,6],"9":[5,2,6]},"low_ceiling":{"0":[6,6,6],"1":[4,6,6],"2":[5,6,6],"3":[5,6,6],"4":[6,6,6],"5":[6,6,6],"6":[5,6,6],"7":[6,4,6],"8":[4,6,6],"9":[5,3,6]},"hurdle":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[5,6,6],"5":[6,6,6],"6":[6,5,6],"7":[4,5,6],"8":[6,4,6],"9":[6,6,6]},"ramp":{"0":[5,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[4,5,6],"9":[5,1,6]},"corridor":{"0":[6,6,6],"1":[6,3,6],"2":[6,4,6],"3":[6,6,6],"4":[6,6,6],"5":[5,5,6],"6":[3,2,6],"7":[0,0,6],"8":[0,0,6],"9":[0,0,6]}},"ft0":{"up_slope":{"0":[4,4,4],"3":[4,4,4],"6":[4,4,4],"9":[4,4,4],"12":[4,4,4],"15":[4,4,4],"18":[4,4,4]},"down_slope":{"0":[4,4,4],"3":[4,4,4],"6":[4,4,4],"9":[4,4,4],"12":[4,4,4],"15":[4,4,4],"18":[4,4,4]},"rough_down":{"0":[8,8,8],"3":[8,7,8],"6":[8,8,8],"9":[8,7,8],"12":[8,6,8],"15":[8,7,8],"18":[8,8,8]},"up_stairs":{"0":[8,8,8],"3":[8,8,8],"6":[6,0,8],"9":[3,0,8],"12":[2,0,8],"15":[1,0,8],"18":[1,0,8]},"down_stairs":{"0":[8,8,8],"3":[6,2,8],"6":[7,1,8],"9":[5,0,8],"12":[5,0,8],"15":[1,0,8],"18":[0,0,8]},"obstacles":{"0":[8,8,8],"3":[8,8,8],"6":[8,7,8],"9":[7,7,8],"12":[1,4,8],"15":[6,4,8],"18":[5,7,8]}},"ft1":{"gap":{"0":[6,6,6],"1":[5,6,6],"2":[6,6,6],"3":[6,6,6],"4":[5,4,6],"5":[6,5,6],"6":[6,6,6],"7":[4,6,6],"8":[6,6,6],"9":[6,6,6]},"grid_stones":{"0":[3,3,6],"1":[2,6,6],"2":[4,4,6],"3":[4,5,6],"4":[0,2,6],"5":[1,5,6],"6":[4,5,6],"7":[5,6,6],"8":[0,5,6],"9":[0,0,6]},"stones_2row":{"0":[5,5,6],"1":[5,5,6],"2":[6,4,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[5,6,6],"7":[5,6,6],"8":[4,5,6],"9":[4,3,6]},"stones_1row":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[6,6,6],"9":[6,5,6]},"bridge":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[5,6,6],"8":[6,6,6],"9":[6,6,6]},"air_beams":{"0":[5,6,6],"1":[5,5,6],"2":[2,4,6],"3":[4,4,6],"4":[2,1,6],"5":[2,4,6],"6":[0,0,6],"7":[0,1,6],"8":[0,1,6],"9":[0,2,6]},"low_ceiling":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[4,6,6],"6":[6,6,6],"7":[2,5,6],"8":[1,6,6],"9":[4,3,6]},"hurdle":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,5,6],"7":[6,5,6],"8":[3,4,6],"9":[5,6,6]},"ramp":{"0":[6,6,6],"1":[6,6,6],"2":[6,6,6],"3":[6,6,6],"4":[6,6,6],"5":[6,6,6],"6":[6,6,6],"7":[6,6,6],"8":[5,5,6],"9":[5,1,6]},"corridor":{"0":[4,6,6],"1":[1,4,6],"2":[2,3,6],"3":[2,6,6],"4":[3,6,6],"5":[2,4,6],"6":[0,1,6],"7":[0,0,6],"8":[0,0,6],"9":[0,0,6]}}};
+const NAME={"up_slope":"上坡","down_slope":"下坡","rough_down":"粗糙下坡","up_stairs":"上樓梯","down_stairs":"下樓梯","obstacles":"離散障礙物","gap":"① 間隙","air_beams":"② 懸空橫梁","hurdle":"③ 跨欄","corridor":"④ 窄走廊","ramp":"⑤ 坡道","low_ceiling":"⑥ 低矮頂板","grid_stones":"⑦ 網格踏石","stones_2row":"⑧ 雙排踏石","stones_1row":"⑨ 單排踏石","bridge":"⑩ 單木橋"},ORDER=[["up_slope","down_slope","rough_down","up_stairs","down_stairs","obstacles"],["gap","air_beams","hurdle","corridor","ramp","low_ceiling","grid_stones","stones_2row","stones_1row","bridge"]];
+const S={re:{b:'重現版',w:'重現版',h:'重現版：從頭訓練',s:'左：重現版 #30,000　右：官方 #30,000（Isaac Gym）',n:[[280,61.8,62.5],['1,000',89.7,83.9]]},
+ft:{b:'R2 微調',w:'R2',h:'R2 微調：加入平地、樓梯和姿勢懲罰',s:'左：R2 #31,500　右：官方 #30,000（Isaac Gym）',n:[[280,76.1,62.5],['1,000',75.4,83.9]]},
+lab:{b:'Isaac Lab 微調',w:'微調後',h:'Isaac Lab 微調',s:'左：微調後 #31,500　右：官方 #30,000（Isaac Lab）',n:[[280,66.8,57.1],[600,91.2,79.5]]}},C=['一般地形','跑酷'];
+const $=i=>document.getElementById(i),v=$('v'),dlg=$('dlg'),id=d=>`${d[0]}-${d[2].replace(/_/g,'-')}-l${d[3]}-d${d[4]}`,res=t=>t?'失敗，'+t:'成功';
+const st={s:'re',c:0,g:'',l:'',k:'all'};let shown=[],cur=0,slow=false;
+const nm=g=>NAME[g];
+$('sets').innerHTML=Object.keys(S).map(k=>`<button type="button" data-s="${k}">${S[k].b}</button>`).join('');
+$('courses').innerHTML=C.map((t,i)=>`<button type="button" data-c="${i}">${t}</button>`).join('');
+function table(){const t=T[st.s+st.c];if(!t){$('tab').innerHTML='';return}
+ const gs=ORDER[st.c],L=Object.keys(t[gs[0]]).map(Number).sort((a,b)=>a-b),w=S[st.s].w;
+ const cell=(g,l,i)=>{const x=t[g][l];return `<td class="${x[i]>x[1-i]?'hi':''}"><button type="button" data-g="${g}" data-l="${l}" aria-label="${nm(g)} 第 ${l} 級，${i?'官方':w} ${x[2]} 隻成功 ${x[i]} 隻，看影片">${x[i]}/${x[2]}</button></td>`};
+ $('tab').innerHTML=`<div class="wrap" tabindex="0" role="region" aria-label="每一級的成功隻數"><table><thead><tr><th></th><th></th>${L.map(l=>`<th scope="col">第 ${l} 級</th>`).join('')}</tr></thead><tbody>${gs.map(g=>`<tr class="a"><th rowspan="2" scope="rowgroup">${nm(g)}</th><td class="who">${w}</td>${L.map(l=>cell(g,l,0)).join('')}</tr><tr><td class="who">官方</td>${L.map(l=>cell(g,l,1)).join('')}</tr>`).join('')}</tbody></table></div><p class="note">表格是錄影這一次的成功隻數，紫色是比較高的那一邊。點格子就只看那一級的影片。上面的整體成功率是正式考試的結果，另外跑的，所以會差一點。</p>`}
+function draw(){
+ for(const b of $('sets').children)b.setAttribute('aria-pressed',b.dataset.s===st.s);
+ for(const b of $('courses').children)b.setAttribute('aria-pressed',+b.dataset.c===st.c);
+ for(const b of $('fk').children)b.setAttribute('aria-pressed',b.dataset.k===st.k);
+ const q=S[st.s],n=q.n[st.c],all=D.filter(d=>d[0]===st.s&&d[1]===st.c);
+ $('ttl').textContent=q.h+'，'+C[st.c];$('sub').textContent=q.s;
+ $('sum').innerHTML=`整體 ${n[0]} 隻的成功率：${q.w} <strong>${n[1]}%</strong>，官方 <strong>${n[2]}%</strong>`;
+ const L=[...new Set(all.map(d=>d[3]))].sort((a,b)=>a-b);
+ if(!ORDER[st.c].includes(st.g))st.g='';if(!L.includes(+st.l))st.l='';
+ $('fg').innerHTML='<option value="">全部</option>'+ORDER[st.c].map(g=>`<option value="${g}">${nm(g)}</option>`).join('');$('fg').value=st.g;
+ $('fl').innerHTML='<option value="">全部</option>'+L.map(l=>`<option value="${l}">第 ${l} 級</option>`).join('');$('fl').value=st.l;
+ shown=all.filter(d=>(!st.g||d[2]===st.g)&&(st.l===''||d[3]===+st.l)&&(st.k==='all'||(st.k==='fail'?d[5]||d[6]:!d[5]!==!d[6])));
+ $('cnt').textContent=`${shown.length} 支`;
+ $('list').innerHTML=shown.length?ORDER[st.c].map(g=>{const x=shown.filter(d=>d[2]===g);return x.length?`<h3>${nm(g)}</h3><div class="grid">${x.map(d=>{const a=!d[5],b=!d[6],i=id(d);
+  return `<a href="#${i}"><img loading="lazy" width="560" height="${d[0]==='lab'?140:138}" src="p/${i}.jpg" alt="${q.w}與官方走${nm(g)}第 ${d[3]} 級的並排畫面"><b>第 ${d[3]} 級</b><small>${d[4]} 號　<span class="${a===b?'':'d'}">${a===b?(a?'都成功':'都失敗'):(a?'左成功、右失敗':'左失敗、右成功')}</span></small></a>`}).join('')}</div>`:''}).join(''):'<p class="none">沒有符合的影片，換一個篩選看看。</p>'}
+function play(i){cur=(i+shown.length)%shown.length;const d=shown[cur];
+ v.src='v/'+id(d)+'.mp4';v.playbackRate=v.defaultPlaybackRate=slow?.5:1;
+ $('n').textContent=`${nm(d[2])} 第 ${d[3]} 級`;
+ $('l').textContent=`左 ${S[d[0]].w}：${res(d[5])}`;$('l').className=d[5]?'bad':'';
+ $('r').textContent=`右 官方：${res(d[6])}`;$('r').className=d[6]?'bad':'';
+ history.replaceState(null,'','#'+id(d));if(!dlg.open)dlg.showModal();v.play().catch(()=>{})}
+function open(h){const d=D.find(x=>id(x)===h);if(!d)return false;
+ if(!(shown.includes(d))){Object.assign(st,{s:d[0],c:d[1],g:'',l:'',k:'all'});draw()}
+ play(shown.indexOf(d));return true}
+function tab(h){const m=/^(re|ft|lab)-(normal|parkour)$/.exec(h);if(m){Object.assign(st,{s:m[1],c:m[2]==='parkour'?1:0});draw()}}
+const mark=()=>history.replaceState(null,'','#'+st.s+'-'+(st.c?'parkour':'normal'));
+$('sets').onclick=e=>{const b=e.target.closest('[data-s]');if(b){st.s=b.dataset.s;draw();table();mark()}};
+$('courses').onclick=e=>{const b=e.target.closest('[data-c]');if(b){st.c=+b.dataset.c;st.g=st.l='';draw();table();mark()}};
+$('fk').onclick=e=>{const b=e.target.closest('[data-k]');if(b){st.k=b.dataset.k;draw()}};
+$('fg').onchange=e=>{st.g=e.target.value;draw()};$('fl').onchange=e=>{st.l=e.target.value;draw()};
+$('tab').onclick=e=>{const b=e.target.closest('[data-g]');if(b){st.g=b.dataset.g;st.l=b.dataset.l;st.k='all';draw();$('bar').scrollIntoView()}};
+$('list').onclick=e=>{const a=e.target.closest('a');if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();open(a.hash.slice(1))}};
+$('prev').onclick=()=>play(cur-1);$('next').onclick=()=>play(cur+1);
+$('again').onclick=()=>{v.currentTime=0;v.play().catch(()=>{})};
+$('slow').onclick=e=>{slow=!slow;v.playbackRate=v.defaultPlaybackRate=slow?.5:1;e.currentTarget.setAttribute('aria-pressed',slow)};
+$('x').onclick=()=>dlg.close();dlg.onclick=e=>{if(e.target===dlg)dlg.close()};
+dlg.addEventListener('close',()=>{v.pause();v.removeAttribute('src');v.load();mark()});
+function route(){const h=location.hash.slice(1);if(!open(h))tab(h);table()}
+addEventListener('hashchange',route);draw();route();
+}</script></body></html>
