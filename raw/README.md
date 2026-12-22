@@ -1,1 +1,0 @@
-把 compare_ft_r2_vs_official_stage2 裡的影片拖到這個資料夾。
